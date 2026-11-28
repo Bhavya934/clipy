@@ -98,6 +98,8 @@ pnpm install --frozen-lockfile
 pnpm tauri:icon
 pnpm setup:native-deps            # macOS: downloads the FFmpeg framework
 pnpm exec tsc --noEmit
+pnpm exec tsc --noEmit -p tsconfig.test.json
+pnpm test                         # unit tests for the window's logic
 bash scripts/test-rust.sh --locked --lib
 node --test scripts/desktop-packaging.test.mjs scripts/speech-permissions.test.mjs
 pnpm tauri:dev                    # run the desktop app

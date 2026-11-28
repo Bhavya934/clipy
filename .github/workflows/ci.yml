@@ -92,6 +92,12 @@ jobs:
           pnpm exec tsc --noEmit
           pnpm run build
 
+      # The window's pure logic (src/lib): no Tauri, no DOM.
+      - name: Window unit tests
+        run: |
+          pnpm exec tsc --noEmit -p tsconfig.test.json
+          pnpm test
+
       # Two encoder tests check their output with ffprobe.
       - name: Install ffprobe
         run: brew install ffmpeg
