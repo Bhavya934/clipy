@@ -1,0 +1,6 @@
+{
+  // The window's settings, plus the unit tests and their config, so CI
+  // typechecks the tests too (`tsconfig.json` covers src/ only).
+  "extends": "./tsconfig.json",
+  "include": ["src", "test", "vitest.config.ts"]
+}

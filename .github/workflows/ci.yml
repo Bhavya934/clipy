@@ -94,7 +94,9 @@ jobs:
 
       # The window's pure logic (src/lib): no Tauri, no DOM.
       - name: Window unit tests
-        run: pnpm test
+        run: |
+          pnpm exec tsc --noEmit -p tsconfig.test.json
+          pnpm test
 
       # Two encoder tests check their output with ffprobe.
       - name: Install ffprobe

@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FLARE_FADE_MS,
   FLARE_IDLE_MS,
   flareOpacity,
   isTrailBreak,
   splitTrail,
+  strokeFlarePath,
   TRAIL_SPLIT_MS,
   trailSplitDistance,
   type TrailSample,
@@ -97,5 +98,93 @@ describe("splitTrail", () => {
     const [stroke] = splitTrail(points, split);
     expect(stroke[0]).toBe(points[0]);
     expect(stroke[1].color).toBe("#2979ff");
+  });
+});
+
+/** Node has no canvas: a Path2D and a 2D context that record what was drawn. */
+class FakePath2D {
+  readonly calls: unknown[][] = [];
+  moveTo(...args: number[]) {
+    this.calls.push(["moveTo", ...args]);
+  }
+  quadraticCurveTo(...args: number[]) {
+    this.calls.push(["quadraticCurveTo", ...args]);
+  }
+  lineTo(...args: number[]) {
+    this.calls.push(["lineTo", ...args]);
+  }
+}
+
+function fakeContext() {
+  const calls: unknown[][] = [];
+  const ctx = {
+    strokeStyle: "",
+    fillStyle: "",
+    lineWidth: 0,
+    beginPath: () => calls.push(["beginPath"]),
+    arc: (...args: number[]) => calls.push(["arc", ...args]),
+    fill: () => calls.push(["fill"]),
+    stroke: (path: FakePath2D) => calls.push(["stroke", path]),
+  };
+  return { ctx, calls, canvas: ctx as unknown as CanvasRenderingContext2D };
+}
+
+describe("strokeFlarePath", () => {
+  beforeEach(() => {
+    vi.stubGlobal("Path2D", FakePath2D);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("draws nothing for no points", () => {
+    const { ctx, calls, canvas } = fakeContext();
+    strokeFlarePath(canvas, []);
+    expect(calls).toEqual([]);
+    expect(ctx).toMatchObject({ strokeStyle: "", fillStyle: "", lineWidth: 0 });
+  });
+
+  it("draws a single point as a filled dot as wide as the pen, in the default colour", () => {
+    const { ctx, calls, canvas } = fakeContext();
+    strokeFlarePath(canvas, [{ x: 40, y: 30 }]);
+    expect(calls).toEqual([["beginPath"], ["arc", 40, 30, 3, 0, Math.PI * 2], ["fill"]]);
+    expect(ctx).toMatchObject({ strokeStyle: "#ff4d29", fillStyle: "#ff4d29", lineWidth: 6 });
+  });
+
+  it("uses the point's own colour and pen width for a dot", () => {
+    const { ctx, calls, canvas } = fakeContext();
+    strokeFlarePath(canvas, [{ x: 1, y: 2, color: "#2979ff", width: 10 }]);
+    expect(calls[1]).toEqual(["arc", 1, 2, 5, 0, Math.PI * 2]);
+    expect(ctx).toMatchObject({ strokeStyle: "#2979ff", fillStyle: "#2979ff", lineWidth: 10 });
+  });
+
+  it("draws two points as one straight stroke", () => {
+    const { calls, canvas } = fakeContext();
+    strokeFlarePath(canvas, [{ x: 0, y: 0 }, { x: 100, y: 50 }]);
+    expect(calls).toHaveLength(1);
+    const [name, path] = calls[0] as [string, FakePath2D];
+    expect(name).toBe("stroke");
+    expect(path.calls).toEqual([["moveTo", 0, 0], ["lineTo", 100, 50]]);
+  });
+
+  it("smooths longer strokes through the midpoints and ends on the last point", () => {
+    const { calls, canvas } = fakeContext();
+    strokeFlarePath(canvas, [{ x: 0, y: 0 }, { x: 10, y: 20 }, { x: 30, y: 40 }, { x: 50, y: 40 }]);
+    const path = (calls[0] as [string, FakePath2D])[1];
+    expect(path.calls).toEqual([
+      ["moveTo", 0, 0],
+      ["quadraticCurveTo", 10, 20, 20, 30],
+      ["quadraticCurveTo", 30, 40, 40, 40],
+      ["lineTo", 50, 40],
+    ]);
+  });
+
+  it("takes the colour and pen width of the whole stroke from its first point", () => {
+    const { ctx, canvas } = fakeContext();
+    strokeFlarePath(canvas, [
+      { x: 0, y: 0, color: "#00c853", width: 4 },
+      { x: 5, y: 5, color: "#ff4d29", width: 12 },
+    ]);
+    expect(ctx).toMatchObject({ strokeStyle: "#00c853", lineWidth: 4 });
   });
 });
